@@ -69,8 +69,12 @@ int fetch_progress(const char* path, const char* apikey) {
 
 int send_line(const char* filename, size_t line, const char* content, const char* apikey) {
 	CURL* curl = curl_easy_init();
-	if (!curl)
+	if (!curl) {
+		fprintf(stderr, "failed to initialize curl\n");
 		return -1;
+	}
+
+	printf("%s %d\n", filename, line);
 
 	char hbuf[1024];
 	struct curl_slist* headers = NULL;
@@ -85,6 +89,7 @@ int send_line(const char* filename, size_t line, const char* content, const char
 	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, bbuf);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(bbuf));
+	curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
 
 	CURLcode res = curl_easy_perform(curl);
 	curl_slist_free_all(headers);
@@ -107,7 +112,10 @@ int send_line(const char* filename, size_t line, const char* content, const char
 }
 
 int send_file(const char* path, const char* apikey) {
-	size_t progress = fetch_progress(path, apikey);
+	int progress = fetch_progress(path, apikey);
+	if (progress < 0)
+		return 1;
+	printf("progress: %d\n", progress);
 
 	FILE* fp = fopen(path, "r");
 	if (fp == NULL) {
@@ -117,12 +125,15 @@ int send_file(const char* path, const char* apikey) {
 
 	size_t line = 0;
 	char buf[8192];
-	while (fgets(buf, sizeof(buf), fp) != NULL)
-		if (line++ > progress)
+	while (fgets(buf, sizeof(buf), fp) != NULL) {
+		if (line >= progress)
 			if (send_line(path, line, buf, apikey) != 0) {
+				printf("failed to send line\n");
 				fclose(fp);
 				return 1;
 			}
+		line++;
+	}
 
 	fclose(fp);
 	return 0;
