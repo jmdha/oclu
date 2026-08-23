@@ -48,7 +48,6 @@ int fetch_progress(size_t* progress, const char* path, const char* apikey) {
 		free(buf);
 		return -1;
 	}
-	
 	long code = 0;
 	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
 	curl_easy_cleanup(curl);
@@ -112,12 +111,14 @@ int send_line(const char* filename, size_t offset, const char* content, const ch
 	return 0;
 }
 
-int send_file(const char* path, const char* apikey) {
+int send_file(const char* dir, const char* file, const char* apikey) {
 	size_t progress;
-	if (fetch_progress(&progress, path, apikey) != 0)
+	if (fetch_progress(&progress, file, apikey) != 0)
 		return 1;
-	printf("Progress %s %zu\n", path, progress);
+	printf("Progress %s %zu\n", file, progress);
 
+	char path[512];
+	snprintf(path, sizeof(path), "%s/%s", dir, file);
 	FILE* fp = fopen(path, "r");
 	if (fp == NULL) {
 		perror("open file");
@@ -134,7 +135,7 @@ int send_file(const char* path, const char* apikey) {
 	size_t len;
 	while ((len = fread(buf, 1, sizeof(buf) - 1, fp)) > 0) {
 		buf[len] = '\0';
-		if (send_line(path, progress, buf, apikey) != 0) {
+		if (send_line(file, progress, buf, apikey) != 0) {
 			printf("failed to send\n");
 			fclose(fp);
 			return 1;
@@ -182,7 +183,7 @@ int main(int argc, char* argv[]) {
 			if (e->mask & IN_ISDIR)
 				continue;
 
-			if (send_file(e->name, argv[2]) != 0) {
+			if (send_file(argv[1], e->name, argv[2]) != 0) {
 				fprintf(stderr, "failed to send file updates %s\n", e->name);
 			}
 			ptr += sizeof(struct inotify_event) + e->len;
