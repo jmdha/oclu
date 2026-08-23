@@ -7,7 +7,7 @@
 #include <string.h>
 #include <curl/curl.h>
 
-const char URL[] = "localhost:8000";
+const char URL[] = "localhost:8080/api/upload";
 
 int fetch_progress(const char* path, const char* apikey) {
 	char *buf = NULL;
@@ -20,6 +20,7 @@ int fetch_progress(const char* path, const char* apikey) {
 	
 	CURL* curl = curl_easy_init();
 	if (!curl) {
+		fprintf(stderr, "failed to init curl\n");
 		fclose(stream);
 		free(buf);
 		return -1;
@@ -67,28 +68,27 @@ int fetch_progress(const char* path, const char* apikey) {
 	return (int)val;
 }
 
-int send_line(const char* filename, size_t line, const char* content, const char* apikey) {
+int send_line(const char* filename, size_t offset, const char* content, const char* apikey) {
 	CURL* curl = curl_easy_init();
 	if (!curl) {
 		fprintf(stderr, "failed to initialize curl\n");
 		return -1;
 	}
 
-	printf("%s %d\n", filename, line);
-
 	char hbuf[1024];
 	struct curl_slist* headers = NULL;
 	snprintf(hbuf, sizeof(hbuf), "Authorization: Bearer %s", apikey);
 	headers = curl_slist_append(headers, hbuf);
-
-	char bbuf[8192];
-	snprintf(bbuf, sizeof(bbuf), "%s %zu %s", filename, line, content);
+	snprintf(hbuf, sizeof(hbuf), "Filename: %s", filename);
+	headers = curl_slist_append(headers, hbuf);
+	snprintf(hbuf, sizeof(hbuf), "Offset: %zu", offset);
+	headers = curl_slist_append(headers, hbuf);
 
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_URL, URL);
 	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, bbuf);
-	curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(bbuf));
+	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, content);
+	curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(content));
 	curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
 
 	CURLcode res = curl_easy_perform(curl);
@@ -115,7 +115,6 @@ int send_file(const char* path, const char* apikey) {
 	int progress = fetch_progress(path, apikey);
 	if (progress < 0)
 		return 1;
-	printf("progress: %d\n", progress);
 
 	FILE* fp = fopen(path, "r");
 	if (fp == NULL) {
@@ -123,16 +122,17 @@ int send_file(const char* path, const char* apikey) {
 		return 1;
 	}
 
-	size_t line = 0;
+	size_t offset = 0;
+	size_t len = 0;
 	char buf[8192];
-	while (fgets(buf, sizeof(buf), fp) != NULL) {
-		if (line >= progress)
-			if (send_line(path, line, buf, apikey) != 0) {
-				printf("failed to send line\n");
+	while ((len = fread(buf, 1, sizeof(buf), fp)) > 0) {
+		if (offset >= progress)
+			if (send_line(path, offset, buf, apikey) != 0) {
+				printf("failed to send\n");
 				fclose(fp);
 				return 1;
 			}
-		line++;
+		offset += len;
 	}
 
 	fclose(fp);
