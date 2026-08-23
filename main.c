@@ -9,7 +9,7 @@
 
 const char URL[] = "localhost:8080/api/upload";
 
-int fetch_progress(const char* path, const char* apikey) {
+int fetch_progress(size_t* progress, const char* path, const char* apikey) {
 	char *buf = NULL;
 	size_t size = 0;
 	FILE* stream = open_memstream(&buf, &size);
@@ -65,7 +65,8 @@ int fetch_progress(const char* path, const char* apikey) {
 	long val = strtol(buf, &end, 10);
 	free(buf);
 	if (end == buf) return -1;
-	return (int)val;
+	*progress = val;
+	return 0;
 }
 
 int send_line(const char* filename, size_t offset, const char* content, const char* apikey) {
@@ -112,27 +113,33 @@ int send_line(const char* filename, size_t offset, const char* content, const ch
 }
 
 int send_file(const char* path, const char* apikey) {
-	int progress = fetch_progress(path, apikey);
-	if (progress < 0)
+	size_t progress;
+	if (fetch_progress(&progress, path, apikey) != 0)
 		return 1;
+	printf("Progress %s %zu\n", path, progress);
 
 	FILE* fp = fopen(path, "r");
 	if (fp == NULL) {
 		perror("open file");
 		return 1;
 	}
+	
+	if (fseek(fp, (long)progress, SEEK_SET) != 0) {
+		perror("fseek");
+		fclose(fp);
+		return 1;
+	}
 
-	size_t offset = 0;
-	size_t len = 0;
 	char buf[8192];
-	while ((len = fread(buf, 1, sizeof(buf), fp)) > 0) {
-		if (offset >= progress)
-			if (send_line(path, offset, buf, apikey) != 0) {
-				printf("failed to send\n");
-				fclose(fp);
-				return 1;
-			}
-		offset += len;
+	size_t len;
+	while ((len = fread(buf, 1, sizeof(buf) - 1, fp)) > 0) {
+		buf[len] = '\0';
+		if (send_line(path, progress, buf, apikey) != 0) {
+			printf("failed to send\n");
+			fclose(fp);
+			return 1;
+		}
+		progress += len;
 	}
 
 	fclose(fp);

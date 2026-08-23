@@ -6,4 +6,4 @@ filename = "output.txt"
 while True:
     with open(filename, "a") as f:
         f.write(f"{datetime.now().isoformat()} - New line\n")
-    time.sleep(1)
+    time.sleep(0.01)  # 10 ms
