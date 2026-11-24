@@ -43,6 +43,7 @@ int fetch(size_t* offset, char* id, const char* buf) {
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, buf);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&resp);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "oclu/1.1 (Linux)");
 
 	result = curl_easy_perform(curl);
 	if (result != CURLE_OK) {
@@ -87,6 +88,7 @@ int send_chunk(size_t offset, const char* id, const char* buf) {
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, buf);
 	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "oclu/1.0 (Linux)");
 
 	result = curl_easy_perform(curl);
 	if (result != CURLE_OK) {
