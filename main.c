@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <string.h>
+#include <dirent.h>
 
 typedef struct {
 	char*  buf;
@@ -37,13 +38,13 @@ int fetch(size_t* offset, char* id, const char* buf) {
 	if (!curl)
 		return 1;
 
-	curl_easy_setopt(curl, CURLOPT_URL, "http://localhost:8080/p");
+	curl_easy_setopt(curl, CURLOPT_URL, "http://localhost:8080/progress");
 	curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, buf);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, cb);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void*)&resp);
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, "oclu/1.1 (Linux)");
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "oclu/1.0 (Linux)");
 
 	result = curl_easy_perform(curl);
 	if (result != CURLE_OK) {
@@ -83,7 +84,7 @@ int send_chunk(size_t offset, const char* id, const char* buf) {
 	snprintf(hbuf, sizeof(hbuf), "Offset: %zu", offset);
 	headers = curl_slist_append(headers, hbuf);
 
-	curl_easy_setopt(curl, CURLOPT_URL, "http://localhost:8080/u");
+	curl_easy_setopt(curl, CURLOPT_URL, "http://localhost:8080/upload");
 	curl_easy_setopt(curl, CURLOPT_VERBOSE, 1L);
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, buf);
@@ -143,6 +144,31 @@ int handle(const char* path) {
 	return 0;
 }
 
+int scan(const char* path) {
+	DIR*           dir;
+	struct dirent* entry;
+	char           buf[1024];
+
+	dir = opendir(path);
+	if (dir == NULL) {
+		perror("opendir");
+		return 1;
+	}
+
+	while ((entry = readdir(dir)) != NULL) {
+		if (entry->d_type != DT_REG)
+			continue;
+		snprintf(buf, sizeof(buf), "%s/%s", path, entry->d_name);
+		if (handle(buf) != 0) {
+			closedir(dir);
+			return 1;
+		}
+	}
+
+	closedir(dir);
+	return 0;
+}
+
 int main(int argc, char* argv[]) {
 	int                   fd;
 	int                   wd;
@@ -169,6 +195,12 @@ int main(int argc, char* argv[]) {
 	if (wd == -1) {
 		close(fd);
 		perror("inotify_add_watch");
+		return 0;
+	}
+
+	if (scan(argv[1]) != 0) {
+		inotify_rm_watch(fd, wd);
+		close(fd);
 		return 0;
 	}
 
